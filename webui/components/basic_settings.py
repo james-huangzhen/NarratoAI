@@ -193,6 +193,38 @@ def test_vision_model_connection(api_key, base_url, model_name, provider, tr):
                 return False, f"{tr('OpenAI兼容Gemini代理连接失败')}: HTTP {response.status_code}"
         except Exception as e:
             return False, f"{tr('OpenAI兼容Gemini代理连接失败')}: {str(e)}"
+    elif provider.lower() == 'ollama':
+        # Ollama服务使用原生API格式测试
+        try:
+            import requests
+            import base64
+            from PIL import Image
+            import io
+            
+            # 创建一个小的测试图片（避免1像素问题）
+            img = Image.new('RGB', (100, 100), color='red')
+            buffer = io.BytesIO()
+            img.save(buffer, format='PNG')
+            img_b64 = base64.b64encode(buffer.getvalue()).decode()
+            
+            # 使用Ollama原生API
+            ollama_url = base_url.replace('/v1', '') if '/v1' in base_url else base_url
+            test_url = f"{ollama_url.rstrip('/')}/api/generate"
+            
+            test_data = {
+                "model": model_name,
+                "prompt": "请描述这个图片的颜色",
+                "images": [img_b64],
+                "stream": False
+            }
+            
+            response = requests.post(test_url, json=test_data, timeout=30)
+            if response.status_code == 200:
+                return True, tr("Ollama model is available")
+            else:
+                return False, f"{tr('Ollama model is not available')}: HTTP {response.status_code}"
+        except Exception as e:
+            return False, f"{tr('Ollama model is not available')}: {str(e)}"
     else:
         from openai import OpenAI
         try:
@@ -228,10 +260,7 @@ def test_vision_model_connection(api_key, base_url, model_name, provider, tr):
                 return False, tr("QwenVL model returned invalid response")
 
         except Exception as e:
-            # logger.debug(api_key)
-            # logger.debug(base_url)
-            # logger.debug(model_name)
-            return False, f"{tr('QwenVL model is not available')}: {str(e)}"
+            return False, f"{tr('Model is not available')}: {str(e)}"
 
 
 def render_vision_llm_settings(tr):
@@ -239,7 +268,7 @@ def render_vision_llm_settings(tr):
     st.subheader(tr("Vision Model Settings"))
 
     # 视频分析模型提供商选择
-    vision_providers = ['Siliconflow', 'Gemini', 'Gemini(OpenAI)', 'QwenVL', 'OpenAI']
+    vision_providers = ['Siliconflow', 'Gemini', 'Gemini(OpenAI)', 'QwenVL', 'Ollama', 'OpenAI']
     saved_vision_provider = config.app.get("vision_llm_provider", "Gemini").lower()
     saved_provider_index = 0
 
@@ -304,6 +333,17 @@ def render_vision_llm_settings(tr):
             tr("Vision Model Name"), 
             value=vision_model_name or "qwen-vl-max-latest",
             help=tr("Default: qwen-vl-max-latest")
+        )
+    elif vision_provider == 'ollama':
+        st_vision_base_url = st.text_input(
+            tr("Vision Base URL"), 
+            value=vision_base_url or "http://localhost:11434/v1",
+            help=tr("Ollama服务地址，默认: http://localhost:11434/v1")
+        )
+        st_vision_model_name = st.text_input(
+            tr("Vision Model Name"), 
+            value=vision_model_name or "qwen2.5vl:7b",
+            help=tr("Ollama视觉模型名称，如: qwen2.5vl:7b, minicpm-v:8b")
         )
     else:
         st_vision_base_url = st.text_input(tr("Vision Base URL"), value=vision_base_url)
